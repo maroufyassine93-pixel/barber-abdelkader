@@ -173,13 +173,6 @@
         });
       });
   };
-  Client.prototype.beginTx = function (token) {
-    return xhr('POST', this.base + ':beginTransaction', { options: { readWrite: {} } }, token)
-      .then(function (d) { return d.transaction; });
-  };
-  Client.prototype.rollback = function (tx, token) {
-    return xhr('POST', this.base + ':rollback', { transaction: tx }, token).catch(function () {});
-  };
   Client.prototype.commit = function (writes, token, tx) {
     var body = { writes: writes };
     if (tx) body.transaction = tx;
@@ -209,73 +202,71 @@
   };
   Client.prototype.deleteWrite = function (path) { return { delete: this.docPath(path) }; };
 
-  // حجز ذرّي: slot حتمي + booking خاص + رمز حالة + حدّ سبام، في transaction واحدة.
+  // حجز ذرّي بلا معاملة قراءة-كتابة (خطوة بدئها مرفوضة 403 في الإنتاج رغم صحة القواعد):
+  // قراءة slot+rateLimits وslots اليوم، ثم commit واحد بالكتابة الأربع.
+  // منع الازدواج بـcurrentDocument exists:false على slot/booking/token،
+  // وحدّ السبام بقراءة rateLimits + قواعدها عند الكتابة.
   // يرجع {bookingId, token, queueBefore} — العدد من slots العامة قبل الكتابة.
   Client.prototype.createBooking = function (auth, input, opts) {
     opts = opts || {};
-    var self = this, attempt = 0;
-    function once() {
-      attempt++;
-      var bookingId = 'bk_' + randomId(24);
-      var token = randomId(40);
-      var sid = slotId(input.date, input.time);
-      var nowIso = new Date().toISOString();
-      return self.beginTx(auth.idToken).then(function (tx) {
-        var paths = ['slots/' + sid];
-        if (!opts.admin) paths.push('rateLimits/' + auth.localId);
-        return self.batchGet(paths, auth.idToken, tx).then(function (got) {
-          if (got[sid]) { var e = new Error('SLOT_TAKEN'); e.code = 'SLOT_TAKEN'; throw e; }
+    var self = this;
+    var bookingId = 'bk_' + randomId(24);
+    var token = randomId(40);
+    var sid = slotId(input.date, input.time);
+    var nowIso = new Date().toISOString();
+    var paths = ['slots/' + sid];
+    if (!opts.admin) paths.push('rateLimits/' + auth.localId);
+    return self.batchGet(paths, auth.idToken).then(function (got) {
+      if (got[sid]) { var e = new Error('SLOT_TAKEN'); e.code = 'SLOT_TAKEN'; throw e; }
+      if (!opts.admin) {
+        var rate = got[auth.localId];
+        if (rate && rate.lastAt && (Date.now() - Date.parse(rate.lastAt)) < 60000) {
+          var e2 = new Error('RATE_LIMIT'); e2.code = 'RATE_LIMIT'; throw e2;
+        }
+        if (rate && rate.day === input.today && Number(rate.count) >= 3) {
+          var e3 = new Error('RATE_LIMIT_DAY'); e3.code = 'RATE_LIMIT_DAY'; throw e3;
+        }
+      }
+      return self.query('slots', 'date', 'EQUAL', input.date, auth.idToken)
+        .then(function (slots) {
+          var before = queueBefore(slots, input.date, input.time);
+          var booking = {
+            name: input.name, phone: input.phone || '', note: input.note || '',
+            services: input.services, total: input.total,
+            date: input.date, time: input.time, slotId: sid,
+            status: 'upcoming', source: opts.admin ? 'admin' : 'online',
+            createdBy: auth.localId, statusTokenId: token,
+            createdAt: { __ts: nowIso }, updatedAt: { __ts: nowIso }
+          };
+          var writes = [
+            self.createWrite('slots/' + sid,
+              { date: input.date, time: input.time, state: 'booked', bookingId: bookingId, createdAt: { __ts: nowIso } }),
+            self.createWrite('bookings/' + bookingId, booking),
+            self.createWrite('statusTokens/' + token, {
+              bookingId: bookingId, date: input.date, time: input.time,
+              services: input.services, total: input.total, status: 'upcoming',
+              createdAt: { __ts: nowIso }, updatedAt: { __ts: nowIso }
+            })
+          ];
           if (!opts.admin) {
             var rate = got[auth.localId];
-            if (rate && rate.lastAt && (Date.now() - Date.parse(rate.lastAt)) < 60000) {
-              var e2 = new Error('RATE_LIMIT'); e2.code = 'RATE_LIMIT'; throw e2;
-            }
-            if (rate && rate.day === input.today && Number(rate.count) >= 3) {
-              var e3 = new Error('RATE_LIMIT_DAY'); e3.code = 'RATE_LIMIT_DAY'; throw e3;
-            }
+            var count = (rate && rate.day === input.today) ? Number(rate.count || 0) + 1 : 1;
+            writes.push(self.setWrite('rateLimits/' + auth.localId, {
+              uid: auth.localId, day: input.today, count: count,
+              lastAt: { __ts: nowIso }, updatedAt: { __ts: nowIso }
+            }));
           }
-          return self.query('slots', 'date', 'EQUAL', input.date, auth.idToken, tx)
-            .then(function (slots) {
-              var before = queueBefore(slots, input.date, input.time);
-              var booking = {
-                name: input.name, phone: input.phone || '', note: input.note || '',
-                services: input.services, total: input.total,
-                date: input.date, time: input.time, slotId: sid,
-                status: 'upcoming', source: opts.admin ? 'admin' : 'online',
-                createdBy: auth.localId, statusTokenId: token,
-                createdAt: { __ts: nowIso }, updatedAt: { __ts: nowIso }
-              };
-              var writes = [
-                self.createWrite('slots/' + sid,
-                  { date: input.date, time: input.time, state: 'booked', bookingId: bookingId, createdAt: { __ts: nowIso } }),
-                self.createWrite('bookings/' + bookingId, booking),
-                self.createWrite('statusTokens/' + token, {
-                  bookingId: bookingId, date: input.date, time: input.time,
-                  services: input.services, total: input.total, status: 'upcoming',
-                  createdAt: { __ts: nowIso }, updatedAt: { __ts: nowIso }
-                })
-              ];
-              if (!opts.admin) {
-                var rate = got[auth.localId];
-                var count = (rate && rate.day === input.today) ? Number(rate.count || 0) + 1 : 1;
-                writes.push(self.setWrite('rateLimits/' + auth.localId, {
-                  uid: auth.localId, day: input.today, count: count,
-                  lastAt: { __ts: nowIso }, updatedAt: { __ts: nowIso }
-                }));
-              }
-              return self.commit(writes, auth.idToken, tx).then(function () {
-                return { bookingId: bookingId, token: token, slotId: sid, queueBefore: before };
-              });
-            });
-        }).catch(function (e) {
-          return self.rollback(tx, auth.idToken).then(function () { throw e; });
+          return self.commit(writes, auth.idToken).then(function () {
+            return { bookingId: bookingId, token: token, slotId: sid, queueBefore: before };
+          }).catch(function (e) {
+            // سباق على نفس الخانة: commit يتعارض ولا يُكتب شيء — رسالة واضحة بلا إعادة
+            if (e.status === 409 || /ALREADY_EXISTS/.test(e.message || '')) {
+              var taken = new Error('SLOT_TAKEN'); taken.code = 'SLOT_TAKEN'; throw taken;
+            }
+            throw e;
+          });
         });
-      }).catch(function (e) {
-        if ((e.status === 409 || /ABORTED/.test(e.message || '')) && attempt < 3) return once();
-        throw e;
-      });
-    }
-    return once();
+    });
   };
 
   // حالة الحجز برمزه الخاص + عدد من قبله الآن (يتحدث مع الإلغاء/الإتمام).
