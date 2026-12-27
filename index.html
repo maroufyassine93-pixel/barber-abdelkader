@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حجز — قاعة حلاقة عبد القادر</title>
+<style>
+:root{--bg:#14100c;--card:#211a13;--card2:#2a2118;--text:#f7f1e6;--muted:#c9b896;--gold:#d4a437;--gold2:#f0c75e;--green:#35c759;--red:#ff5a4e;--border:#3d3122}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:radial-gradient(700px 380px at 85% -10%,#4a3517,transparent),var(--bg);color:var(--text)}
+header{padding:24px 16px 4px;max-width:640px;margin:auto;text-align:center}
+header .pole{font-size:36px}header h1{margin:2px 0;font-size:27px;color:var(--gold2)}
+header p{color:var(--muted);margin:2px 0}
+main{max-width:640px;margin:auto;padding:10px 14px 40px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin:12px 0}
+.card h2{margin:0 0 12px;font-size:18px;color:var(--gold2)}
+.svc{display:flex;align-items:center;gap:12px;width:100%;text-align:right;background:var(--card2);border:2px solid var(--border);border-radius:14px;padding:14px;margin:8px 0;color:var(--text);font-size:17px;cursor:pointer;font-family:inherit}
+.svc .pr{margin-inline-start:auto;color:var(--gold2);font-weight:700}
+.svc.sel{border-color:var(--gold);background:#3a2c16}
+.svc .chk{width:24px;height:24px;border-radius:7px;border:2px solid var(--muted);display:grid;place-items:center;color:#14100c}
+.svc.sel .chk{background:var(--gold);border-color:var(--gold)}
+label{display:block;margin:12px 0 5px;color:var(--muted);font-size:14px}
+input,select{width:100%;padding:13px;border-radius:12px;border:1px solid var(--border);background:#171209;color:var(--text);font-size:16px;font-family:inherit}
+.row{display:flex;gap:10px}.row>div{flex:1}
+.total{display:flex;justify-content:space-between;font-size:19px;font-weight:700;padding:12px 4px 2px}
+.total b{color:var(--gold2)}
+.btn{display:block;width:100%;padding:15px;border:0;border-radius:14px;background:linear-gradient(180deg,var(--gold2),var(--gold));color:#241a05;font-size:18px;font-weight:800;cursor:pointer;margin-top:14px;font-family:inherit}
+.btn[disabled]{opacity:.55}
+.btn.ghost{background:var(--card2);color:var(--text);border:1px solid var(--border)}
+.note{color:var(--muted);font-size:13px;line-height:1.8}
+.ok{border-color:var(--green)}
+.big{font-size:42px;font-weight:900;color:var(--gold2);text-align:center;margin:8px 0}
+.center{text-align:center}
+.hidden{display:none}
+#msg{white-space:pre-line;line-height:1.8}
+</style>
+</head>
+<body>
+<header>
+  <div class="pole">💈</div>
+  <h1 id="shopTitle">عبد القادر</h1>
+  <p>قاعة حلاقة — احجز موعدك أونلاين</p>
+</header>
+<main>
+  <div class="card hidden" id="setupCard">
+    <h2>⚙️ الصفحة غير مربوطة بعد</h2>
+    <p class="note">هذه الصفحة جاهزة لكن إعداد Firebase لم يُملأ بعد (config.js).
+    الحجز الأونلاين يبدأ بعد إنشاء المشروع ونشر القواعد والصفحة.</p>
+  </div>
+
+  <section id="bookSection">
+    <div class="card">
+      <h2>✂️ اختر الخدمة</h2>
+      <div id="services"></div>
+      <div class="total"><span>المجموع</span><b id="total">0 دج</b></div>
+    </div>
+    <div class="card">
+      <h2>📅 موعدك</h2>
+      <label>اسمك *</label>
+      <input id="fName" placeholder="مثال: محمد" autocomplete="name">
+      <label>رقم الهاتف *</label>
+      <input id="fPhone" type="tel" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="tel">
+      <div class="row">
+        <div><label>التاريخ</label><input id="fDate" type="date"></div>
+        <div><label>الوقت</label><select id="fTime"></select></div>
+      </div>
+      <label>ملاحظة (اختياري)</label>
+      <input id="fNote" placeholder="مثال: قصة قصيرة من الجوانب">
+      <button class="btn" id="bookBtn" onclick="book()">✅ تأكيد الحجز</button>
+      <p class="note" id="msg"></p>
+      <p class="note">اسمك ورقمك يصلان صاحب القاعة فقط؛ الزبائن الآخرون يرون الوقت محجوزًا فقط.</p>
+    </div>
+  </section>
+
+  <section id="doneSection" class="hidden">
+    <div class="card ok center">
+      <h2>✅ تم تأكيد حجزك</h2>
+      <p id="doneInfo"></p>
+      <div class="big" id="queueNum">0</div>
+      <p id="queueText"></p>
+      <p class="note">العدد هو الحجوزات القادمة قبلك في نفس اليوم قبل وقتك.
+      إذا أُلغي حجز قبلك أو أُنجز ينقص العدد، وإذا حجز شخص وقتًا أبكر منك يزيد.
+      احفظ رابط هذه الصفحة لمراجعة العدد لاحقًا بلا حساب.</p>
+      <button class="btn ghost" onclick="refreshStatus()">🔄 تحديث العدد والحالة</button>
+      <button class="btn" onclick="location.hash='';location.reload()">حجز آخر</button>
+    </div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script src="logic.js"></script>
+<script src="online.js"></script>
+<script>
+'use strict';
+var L = window.BarberLogic, O = window.BarberOnline;
+var settings = { shopName: 'عبد القادر', prices: { adult: 300, beard: 250, kids: 200 },
+  open: '09:00', close: '20:00', slotMin: 30 };
+var selected = {}, client = null, auth = null, slotsCache = [];
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+  return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function msg(t) { $('msg').textContent = t || ''; }
+
+function configFromUrl() {
+  var q = new URLSearchParams(location.search);
+  if (q.get('apiKey') && q.get('projectId')) {
+    return { apiKey: q.get('apiKey'), projectId: q.get('projectId'),
+      authDomain: q.get('authDomain') || '' };
+  }
+  return window.BARBER_FIREBASE_CONFIG;
+}
+function statusToken() {
+  var m = location.hash.match(/status=([A-Za-z0-9_-]{32,64})/);
+  return m ? m[1] : null;
+}
+
+function renderServices() {
+  $('shopTitle').textContent = settings.shopName;
+  $('services').innerHTML = L.SERVICES.map(function (s) {
+    var sel = !!selected[s.key];
+    return '<button type="button" class="svc' + (sel ? ' sel' : '') +
+      '" onclick="toggleSvc(\'' + s.key + '\')"><span class="chk">' + (sel ? '✓' : '') +
+      '</span><span>' + s.icon + ' ' + esc(s.name) + '</span><span class="pr">' +
+      settings.prices[s.key] + ' دج</span></button>';
+  }).join('');
+  $('total').textContent = L.totalFor(
+    Object.keys(selected).filter(function (k) { return selected[k]; }), settings.prices) + ' دج';
+}
+function toggleSvc(k) { selected[k] = !selected[k]; renderServices(); }
+
+function renderTimes() {
+  var date = $('fDate').value || L.fmtDate(new Date());
+  var taken = O.takenTimes(slotsCache, date);
+  var now = new Date(), today = L.fmtDate(now);
+  var nowHHMM = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+  var first = '';
+  $('fTime').innerHTML = L.makeSlots(settings.open, settings.close, settings.slotMin)
+    .map(function (t) {
+      var past = date === today && t <= nowHHMM;
+      var dis = taken[t] || past;
+      if (!dis && !first) first = t;
+      return '<option value="' + t + '"' + (dis ? ' disabled' : '') + '>' + t +
+        (taken[t] ? ' — محجوز' : past ? ' — فات' : '') + '</option>';
+    }).join('');
+  if (first) $('fTime').value = first;
+}
+function loadSlots() {
+  if (!client) { renderTimes(); return Promise.resolve(); }
+  return client.query('slots', 'date', 'EQUAL', $('fDate').value, auth && auth.idToken)
+    .then(function (slots) { slotsCache = slots; renderTimes(); })
+    .catch(function () { msg('⚠️ تعذر جلب الأوقات المحجوزة، تحقق من الإنترنت.'); renderTimes(); });
+}
+
+function showDone(st) {
+  $('bookSection').classList.add('hidden');
+  $('doneSection').classList.remove('hidden');
+  var names = (st.services || []).map(L.serviceName).join(' + ');
+  $('doneInfo').innerHTML = '📅 ' + esc(st.date) + ' — 🕐 ' + esc(st.time) +
+    '<br>✂️ ' + esc(names) + ' — <b>' + esc(st.total) + ' دج</b>';
+  if (st.status === 'cancelled') {
+    $('queueNum').textContent = '✖';
+    $('queueText').textContent = 'هذا الحجز ملغي. تواصل مع القاعة إن كان خطأ.';
+  } else if (st.status === 'done') {
+    $('queueNum').textContent = '✔';
+    $('queueText').textContent = 'هذا الحجز منجز. صحّة وعافية!';
+  } else {
+    $('queueNum').textContent = st.queueBefore;
+    $('queueText').textContent = st.queueBefore === 0
+      ? 'لا أحد قبلك في هذا اليوم — أنت الأول قبل موعدك 🎉'
+      : 'قبلك ' + st.queueBefore + (st.queueBefore === 1 ? ' زبون' : ' زبائن') +
+        ' في نفس اليوم قبل موعدك';
+  }
+}
+function refreshStatus() {
+  var token = statusToken();
+  if (!token || !client) return;
+  client.bookingStatus(token, auth && auth.idToken).then(function (st) {
+    if (st) showDone(st); else msg('لم نجد هذا الحجز.');
+  }).catch(function () { msg('⚠️ تعذر تحديث الحالة، تحقق من الإنترنت.'); });
+}
+
+function book() {
+  var keys = Object.keys(selected).filter(function (k) { return selected[k]; });
+  var name = $('fName').value.trim();
+  var phone = $('fPhone').value.replace(/[\s-]/g, '');
+  var input = { name: name, phone: phone, note: $('fNote').value.trim(),
+    services: keys, date: $('fDate').value, time: $('fTime').value,
+    total: L.totalFor(keys, settings.prices), today: L.fmtDate(new Date()) };
+  if (name.length < 2) { msg('⚠️ اكتب اسمك'); return; }
+  if (!/^0[5-7][0-9]{8}$/.test(phone)) { msg('⚠️ اكتب رقم هاتف جزائري صحيحًا (10 أرقام)'); return; }
+  if (!keys.length) { msg('⚠️ اختر خدمة واحدة على الأقل'); return; }
+  var err = L.validateBooking(input, [], new Date());
+  if (err) { msg('⚠️ ' + err); return; }
+  if (!client) { msg('⚠️ الصفحة غير مربوطة بـFirebase بعد.'); return; }
+  $('bookBtn').disabled = true;
+  msg('⏳ جارٍ تأكيد الحجز أونلاين…');
+  ensureAuth().then(function () {
+    return client.createBooking(auth, input, {});
+  }).then(function (res) {
+    location.hash = 'status=' + res.token;
+    return client.bookingStatus(res.token, auth.idToken).then(function (st) {
+      showDone(st || { date: input.date, time: input.time, services: keys,
+        total: input.total, status: 'upcoming', queueBefore: res.queueBefore });
+    });
+  }).catch(function (e) {
+    $('bookBtn').disabled = false;
+    if (e.code === 'SLOT_TAKEN') { msg('⚠️ هذا الوقت حُجز للتو، اختر وقتًا آخر.'); loadSlots(); }
+    else if (e.code === 'RATE_LIMIT') msg('⚠️ انتظر دقيقة قبل حجز آخر.');
+    else if (e.code === 'RATE_LIMIT_DAY') msg('⚠️ وصلت حدّ الحجوزات اليوم من هذا المتصفح (3). تواصل مع القاعة.');
+    else if (e.network) msg('⚠️ لا إنترنت الآن — لم يُؤكَّد الحجز. عاود المحاولة.');
+    else msg('⚠️ تعذر الحجز (' + e.message + '). لم يُؤكَّد شيء.');
+  });
+}
+function ensureAuth() {
+  if (auth) return Promise.resolve(auth);
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem('barber_anon_auth') || 'null'); } catch (e) {}
+  if (saved && saved.refreshToken) {
+    return client.refresh(saved.refreshToken).then(function (a) {
+      auth = a; saveAuth(); return auth;
+    }).catch(function () { return anon(); });
+  }
+  return anon();
+  function anon() {
+    return client.signInAnonymous().then(function (a) { auth = a; saveAuth(); return auth; });
+  }
+  function saveAuth() {
+    try { localStorage.setItem('barber_anon_auth', JSON.stringify(
+      { refreshToken: auth.refreshToken, localId: auth.localId })); } catch (e) {}
+  }
+}
+
+(function init() {
+  $('fDate').value = L.fmtDate(new Date());
+  $('fDate').min = L.fmtDate(new Date());
+  renderServices(); renderTimes();
+  $('fDate').addEventListener('change', loadSlots);
+  var cfg = O.parseConfig(configFromUrl());
+  if (!cfg) { $('setupCard').classList.remove('hidden'); return; }
+  client = new O.Client(cfg);
+  client.getDoc('shops/main', null).then(function (shop) {
+    if (shop) {
+      settings = { shopName: shop.shopName || settings.shopName,
+        prices: shop.prices || settings.prices, open: shop.open || settings.open,
+        close: shop.close || settings.close, slotMin: shop.slotMin || settings.slotMin };
+      renderServices();
+    }
+    return loadSlots();
+  }).then(function () {
+    if (statusToken()) return ensureAuth().then(refreshStatus);
+  }).catch(function () {
+    msg('⚠️ تعذر الاتصال بخدمة الحجز الآن.');
+  });
+})();
+</script>
+</body>
+</html>
